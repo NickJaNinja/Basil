@@ -14,7 +14,10 @@
 //! - Click a link, then Delete: remove it.
 //! - Hover or click a node: highlight or select the element in 3D.
 
-use crate::ui::*;
+use crate::ui::{
+    append, create, data_u32, document, el, hex, on_click, report, set_text, svg, target_closest,
+    with,
+};
 use basil_core::EntityId;
 use basil_web::session::sequence::{self, LANE_TOP, LEFT, Layout, NODE_H, ROW, RULER_H};
 use basil_web::{Listener, WebViewer};

@@ -2,9 +2,8 @@
 //! tooltip anchor), into `target/gallery/` for review. Skips without a GPU.
 
 #![cfg(not(target_arch = "wasm32"))]
+#![expect(clippy::unwrap_used, reason = "test helpers: a panic is a failed test")]
 
-#[allow(unused_imports)]
-use basil_core::GroupId;
 use basil_core::manipulator::{Axis, Handle, Tool};
 use basil_core::{CameraCommand, Command, InputEvent, Modifiers, PointerButton, Timestamp};
 use basil_render::{Renderer, ViewMode, WgpuRenderer};

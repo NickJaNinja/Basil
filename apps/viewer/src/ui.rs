@@ -4,12 +4,23 @@ use basil_core::Timestamp;
 use basil_web::Listener;
 use basil_web::session::describe;
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, HtmlElement};
+use web_sys::{Document, Element, HtmlElement, Window};
 
-pub fn document() -> Document {
-    web_sys::window().unwrap().document().unwrap()
+pub fn window() -> Window {
+    web_sys::window().expect("the viewer runs in a browser window")
 }
 
+pub fn document() -> Document {
+    window()
+        .document()
+        .expect("a browser window has a document")
+}
+
+/// The element `#id` from index.html, as `T`.
+#[expect(
+    clippy::panic,
+    reason = "index.html ships with this code: a missing or mistyped element is a build bug, and the message names it"
+)]
 pub fn el<T: JsCast>(id: &str) -> T {
     document()
         .get_element_by_id(id)
@@ -23,7 +34,9 @@ pub fn set_text(id: &str, text: &str) {
 }
 
 pub fn create(tag: &str, class: &str, text: &str) -> Element {
-    let e = document().create_element(tag).unwrap();
+    let e = document()
+        .create_element(tag)
+        .expect("tag names in this app are valid");
     if !class.is_empty() {
         e.set_class_name(class);
     }
@@ -45,7 +58,13 @@ pub fn with(e: Element, attrs: &[(&str, &str)]) -> Element {
 pub fn svg(tag: &str) -> Element {
     document()
         .create_element_ns(Some("http://www.w3.org/2000/svg"), tag)
-        .unwrap()
+        .expect("SVG tag names in this app are valid")
+}
+
+/// `e` as an [`HtmlElement`]; for elements this app creates from HTML tags.
+pub fn html(e: Element) -> HtmlElement {
+    e.dyn_into()
+        .expect("an element created from an HTML tag is an HtmlElement")
 }
 
 pub fn append(parent: &Element, children: &[&Element]) {
@@ -260,8 +279,9 @@ pub fn parse_hex(s: &str) -> Option<[f32; 3]> {
     if s.len() != 6 {
         return None;
     }
+    // `get`, not `s[i..i + 2]`: six bytes can still hold a multi-byte character ("aé123").
     let c = |i: usize| {
-        u8::from_str_radix(&s[i..i + 2], 16)
+        u8::from_str_radix(s.get(i..i + 2)?, 16)
             .ok()
             .map(|v| v as f32 / 255.0)
     };

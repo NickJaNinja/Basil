@@ -37,12 +37,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       - name: Toolchain pin is the same here and in rust-toolchain.toml
         run: grep -qx "channel = \"$RUST_TOOLCHAIN\"" rust-toolchain.toml
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: >
-          cargo clippy --target wasm32-unknown-unknown --all-targets
-          -p basil-render -p basil-session -p basil-sample -p basil-web -p basil-wasm
-          -p basil-viewer -- -D warnings
+      - name: Lint (fmt, clippy on native and wasm32; the same command as the pre-commit hook)
+        run: cargo xtask lint
       - name: Tests (conformance suite, fixtures, render invariants, drift checks)
         run: cargo xtask test --native
         env:
@@ -85,6 +81,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      # gpui is a macOS-only dependency of basil-desktop, so only this job compiles it.
-      - run: cargo clippy -p basil-desktop --all-targets -- -D warnings
+      # gpui is a macOS-only dependency of basil-desktop, so only this job compiles it, and
+      # `cargo xtask lint` elsewhere can't cover it. Same rule as there: any warning fails.
+      - name: Lint basil-desktop (every warning denied, like `cargo xtask lint`)
+        run: cargo clippy -p basil-desktop --all-targets
+        env:
+          CARGO_BUILD_WARNINGS: deny
       - run: cargo test -p basil-desktop -p basil-session

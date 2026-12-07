@@ -146,11 +146,13 @@ impl KeyChord {
         }
     }
 
+    #[must_use]
     pub fn shift(mut self, down: bool) -> Self {
         self.shift = Some(down);
         self
     }
 
+    #[must_use]
     pub fn command(mut self) -> Self {
         self.command = true;
         self
@@ -295,7 +297,7 @@ mod tests {
                 "KeyZ",
                 with(|m| {
                     m.ctrl = true;
-                    m.shift = true
+                    m.shift = true;
                 }),
                 false
             ),

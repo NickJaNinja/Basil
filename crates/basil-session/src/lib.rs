@@ -984,11 +984,12 @@ impl Session {
 
     /// Change an entity's details (name, dates, properties). Undoable.
     pub fn update_entity(&mut self, id: EntityId, patch: EntityPatch) -> Result<(), EngineError> {
-        let label = match (&patch.name, &patch.lifespan, patch.properties.len()) {
-            (Some(_), None, 0) => "Rename".to_string(),
-            (None, Some(_), 0) => "Reschedule".to_string(),
-            (None, None, 1) => {
-                let key = patch.properties.keys().next().unwrap();
+        // The first two property keys tell none, exactly one, or more.
+        let mut keys = patch.properties.keys();
+        let label = match (&patch.name, &patch.lifespan, keys.next(), keys.next()) {
+            (Some(_), None, None, _) => "Rename".to_string(),
+            (None, Some(_), None, _) => "Reschedule".to_string(),
+            (None, None, Some(key), None) => {
                 format!("Edit {}", describe::label(key).to_lowercase())
             }
             _ => "Edit details".to_string(),
@@ -1009,8 +1010,7 @@ impl Session {
         let end = match (old.start, old.end) {
             (Some(s), Some(end)) => Some(Timestamp(end.0 + (start.0 - s.0))),
             (None, Some(end)) if end > start => Some(end),
-            (None, Some(_)) => None,
-            (_, None) => None,
+            (None, Some(_)) | (_, None) => None,
         };
         self.edit(
             "Reschedule",
@@ -1513,7 +1513,7 @@ impl Session {
     fn sketch(&self) -> Vec<Vec<FlatTri>> {
         let (obs, vp) = (self.engine.observe(), self.engine.viewport());
         let mut layers = Vec::new();
-        let layer = |layers: &mut Vec<Vec<FlatTri>>, f: &dyn Fn(&mut Sketch)| {
+        let layer = |layers: &mut Vec<Vec<FlatTri>>, f: &dyn Fn(&mut Sketch<'_>)| {
             let mut s = Sketch::new(&obs, &vp);
             f(&mut s);
             if !s.tris.is_empty() {
@@ -1544,7 +1544,7 @@ impl Session {
             let paper = rgba(basil_render::PAPER_COLOR, 0.9);
             layer(&mut layers, &|s| snap_marker(s, &snap.target, paper, 4.5));
             layer(&mut layers, &|s| {
-                snap_marker(s, &snap.target, rgba(SNAP_COLOR, 1.0), 2.0)
+                snap_marker(s, &snap.target, rgba(SNAP_COLOR, 1.0), 2.0);
             });
         }
         layers
@@ -1600,7 +1600,7 @@ impl Session {
             (Tool::Rotate, Handle::Axis(a)) => {
                 let deg = d.gizmo.rotation_delta(a, &now).to_degrees();
                 let text = if (deg - deg.round()).abs() < 0.05 {
-                    format!("{:+.0}°", deg)
+                    format!("{deg:+.0}°")
                 } else {
                     format!("{deg:+.1}°")
                 };
@@ -1688,7 +1688,7 @@ impl Session {
             Vec3::Y * r.y.signum()
         };
         // "Away" is the other horizontal axis: into the screen, or up it when looking down.
-        let other = if right.x != 0.0 { Vec3::Y } else { Vec3::X };
+        let other = if right.x == 0.0 { Vec3::X } else { Vec3::Y };
         let hint = flat(obs.forward) + flat(obs.up);
         let away = if hint.dot(other) >= 0.0 {
             other
@@ -1874,7 +1874,7 @@ impl Session {
                 .max()
                 .unwrap_or(1),
         );
-        let name = (1..)
+        let name = (1..=scene.entities().len() + 1)
             .map(|n| format!("{} {n}", asset.name))
             .find(|n| !scene.entities().iter().any(|e| e.name == *n))
             .unwrap_or_default();
@@ -2020,7 +2020,7 @@ impl Session {
             }
             _ => source.name.as_str(),
         };
-        let name = (2..)
+        let name = (2..=scene.entities().len() + 2)
             .map(|n| format!("{base} {n}"))
             .find(|n| !scene.entities().iter().any(|e| e.name == *n))
             .unwrap_or_default();
@@ -2103,7 +2103,7 @@ fn face_normal(pose: &Pose, p: basil_core::Vec3) -> basil_core::Vec3 {
 }
 
 /// A new element about to be placed: a light wash with crisp drafting edges.
-fn preview_box(s: &mut Sketch, pose: &Pose) {
+fn preview_box(s: &mut Sketch<'_>, pose: &Pose) {
     use basil_core::Vec3;
     let h = pose.size * 0.5;
     let corner = |i: usize| {
@@ -2142,7 +2142,7 @@ fn preview_box(s: &mut Sketch, pose: &Pose) {
 
 /// CAD-style snap marker: a square on a corner, a triangle on a midpoint, a circle on a face
 /// center.
-fn snap_marker(s: &mut Sketch, target: &SnapPoint, color: [f32; 4], width: f64) {
+fn snap_marker(s: &mut Sketch<'_>, target: &SnapPoint, color: [f32; 4], width: f64) {
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
     let p = target.point;
     match target.kind {

@@ -4,8 +4,12 @@ description = "Basil sample data: a small 4D construction project (structure, se
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 basil-core.workspace = true

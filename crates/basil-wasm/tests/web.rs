@@ -5,6 +5,11 @@
 //! tests hold the JS boundary to the same contract as the native engine.
 
 #![cfg(target_arch = "wasm32")]
+#![expect(
+    clippy::panic,
+    clippy::unwrap_used,
+    reason = "test helpers: a panic is a failed test"
+)]
 
 use basil_conformance::fixtures::{Step, embedded};
 use basil_core::{CameraObservation, Entity, Event};

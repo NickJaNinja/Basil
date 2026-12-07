@@ -3,7 +3,9 @@
 //! installs after what), a construction schedule that satisfies it, quantities and costs,
 //! building systems, and render materials.
 
-use basil_core::props::systems::*;
+use basil_core::props::systems::{
+    ARCHITECTURAL, COLD_WATER, ELECTRICAL, HOT_WATER, HVAC, STRUCTURAL, TEMPORARY, WASTE,
+};
 use basil_core::props::types;
 use basil_core::{
     Appearance, Entity, EntityId, Group, GroupId, Lifespan, Predecessor, PropertyValue, Timestamp,
@@ -62,6 +64,7 @@ const PARTITION_PER_M2: f64 = 90.0;
 const FEATURE_WALL_PER_M2: f64 = 450.0;
 
 /// What an element is, what it's made of, and what it costs.
+#[derive(Clone, Copy)]
 struct Spec {
     /// Element type ([`props::types`]).
     kind: &'static str,
@@ -171,7 +174,11 @@ impl Builder {
 
     /// Install logic: `id` installs after each of `predecessors` (the next day at the earliest).
     fn after(&mut self, id: EntityId, predecessors: &[EntityId]) {
-        let e = self.out.iter_mut().find(|e| e.id == id).unwrap();
+        let e = self
+            .out
+            .iter_mut()
+            .find(|e| e.id == id)
+            .expect("after() names an element added earlier");
         e.predecessors
             .extend(predecessors.iter().map(|p| Predecessor {
                 id: *p,
@@ -613,7 +620,9 @@ pub fn reference_project(offset: DVec3) -> Project {
         day(175),
         None,
     );
-    b.after(lobby, &[first_office_partition.unwrap()]);
+    let first_office_partition =
+        first_office_partition.expect("every office floor adds partitions");
+    b.after(lobby, &[first_office_partition]);
     Project {
         groups: b.groups,
         entities: b.out,
@@ -627,9 +636,9 @@ mod tests {
 
     fn scene() -> Scene {
         let mut s = Scene::new();
-        reference_scene(DVec3::ZERO)
-            .into_iter()
-            .for_each(|e| s.upsert(e));
+        for e in reference_scene(DVec3::ZERO) {
+            s.upsert(e);
+        }
         s
     }
 
@@ -685,7 +694,10 @@ mod tests {
                 .len(),
             5
         );
-        assert!(label("Column B2", "Level 1 › Structure").predecessors.len() == 1);
+        assert_eq!(
+            label("Column B2", "Level 1 › Structure").predecessors.len(),
+            1
+        );
     }
 
     #[test]

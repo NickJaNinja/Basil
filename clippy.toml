@@ -1,0 +1,10 @@
+# Clippy settings. Which lints run, and at what level, is in [workspace.lints] in Cargo.toml.
+
+# Product names in doc comments that aren't code, so `doc_markdown` leaves them unquoted.
+doc-valid-idents = ["WebDriver", ".."]
+
+# In tests a panic is a failed test, so unwrap, panic! and printing are fine there. This covers
+# #[test] functions and #[cfg(test)] modules; helpers in tests/*.rs files opt in at their top.
+allow-unwrap-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true

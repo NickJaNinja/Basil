@@ -27,7 +27,7 @@ impl Hull {
                         && (c.y == if y == 1 { bounds.max.y } else { bounds.min.y })
                         && (c.z == if z == 1 { bounds.max.z } else { bounds.min.z })
                 })
-                .unwrap()
+                .expect("Aabb::corners has every min/max combination")
         };
         // Each face as a quad, counter-clockwise from outside.
         let quads = [
@@ -75,7 +75,7 @@ impl Hull {
                 out.push(((a, b), [f, g]));
             }
         }
-        out.sort();
+        out.sort_unstable();
         out
     }
 }

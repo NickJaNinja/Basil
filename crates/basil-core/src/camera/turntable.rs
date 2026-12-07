@@ -31,7 +31,7 @@ pub struct TurntableState {
     pub eye: Vec3,
     /// Heading about +Z, radians, normalized to [−π, π).
     pub yaw: f64,
-    /// Elevation, radians, within ±pitch_limit.
+    /// Elevation, radians, within ±`pitch_limit`.
     pub pitch: f64,
     #[ts(type = "[number, number, number]")]
     pub pivot: Vec3,

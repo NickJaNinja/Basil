@@ -4,6 +4,12 @@
 //! build and its JS API (`crates/basil-wasm/tests/web.rs`), so every layer is held to the same behavior.
 //! Expectations are regenerated with `BASIL_BLESS=1`; review the diff when you do.
 
+#![expect(
+    clippy::panic,
+    clippy::unwrap_used,
+    reason = "conformance checks run inside tests: a panic is a failed check, like assert!"
+)]
+
 use basil_core::{
     CameraCommand, CameraModel, CameraObservation, Command, Engine, InputEvent, Viewport,
 };

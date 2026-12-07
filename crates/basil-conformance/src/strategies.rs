@@ -3,6 +3,11 @@
 //! Setups are built **only through commands** (`SetFov`, `LookAt`, `SetPivot`), so the suite
 //! never depends on a model's internal state type.
 
+#![expect(
+    clippy::panic,
+    reason = "conformance checks run inside tests: a panic is a failed check, like assert!"
+)]
+
 use basil_core::geom::Aabb;
 use basil_core::{CameraCommand, CameraLimits, CameraModel, MoveFrame, Viewport};
 use glam::DVec3;

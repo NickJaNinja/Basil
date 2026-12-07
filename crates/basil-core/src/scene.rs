@@ -81,7 +81,7 @@ impl EntityPatch {
     pub fn apply(&self, e: &mut Entity) -> bool {
         let before = e.clone();
         if let Some(name) = &self.name {
-            e.name = name.clone();
+            e.name.clone_from(name);
         }
         if let Some(color) = self.color {
             e.color = color;
@@ -176,6 +176,10 @@ fn opaque() -> f32 {
     1.0
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
 fn is_opaque(v: &f32) -> bool {
     *v >= 1.0
 }
@@ -493,7 +497,9 @@ impl System {
     /// The conventional systems, colored like common MEP drawings (cold water blue, hot water
     /// red, waste brown, ...). Every new scene starts with these.
     pub fn conventional() -> Vec<System> {
-        use props::systems::*;
+        use props::systems::{
+            ARCHITECTURAL, COLD_WATER, ELECTRICAL, HOT_WATER, HVAC, STRUCTURAL, TEMPORARY, WASTE,
+        };
         [
             (STRUCTURAL, [0.62, 0.66, 0.72]),
             (COLD_WATER, [0.20, 0.55, 1.00]),

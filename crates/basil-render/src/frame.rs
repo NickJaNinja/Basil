@@ -36,11 +36,13 @@ impl ViewMode {
     pub const ALL: [ViewMode; 3] = [ViewMode::Wireframe, ViewMode::Inspect, ViewMode::Render];
 
     /// The next mode in cycling order (wraps around).
+    #[must_use]
     pub fn next(self) -> ViewMode {
         let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
     }
 
+    #[must_use]
     pub fn prev(self) -> ViewMode {
         let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
         Self::ALL[(i + Self::ALL.len() - 1) % Self::ALL.len()]

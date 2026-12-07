@@ -2,7 +2,10 @@
 //! groups onto a group to move them), and an editor for the selected element or group. Every
 //! edit goes through the session, so it is undoable.
 
-use crate::ui::*;
+use crate::ui::{
+    append, create, data_u32, date_value, document, el, hex, on_click, parse_date, parse_hex,
+    report, set_pressed, set_text, target_closest, with,
+};
 use basil_core::props;
 use basil_core::schedule::creates_cycle;
 use basil_core::{EngineError, EntityId, EntityPatch, GroupId, Lifespan, PropertyValue, Tool};

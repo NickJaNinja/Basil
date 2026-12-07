@@ -1,7 +1,7 @@
 //! The Insert button's catalog: ready-made construction elements, by category. Choosing one
 //! starts the Insert tool with it; the I key repeats the last one.
 
-use crate::ui::*;
+use crate::ui::{append, create, el, hex, html, on_click, report, target_closest, window, with};
 use basil_web::session::catalog::{CATALOG, Category};
 use basil_web::{Action, Listener, WebViewer};
 use web_sys::{Element, HtmlElement};
@@ -29,7 +29,7 @@ fn build(root: &Element) {
             // A swatch in the element's own proportions (front view), leaning like it does.
             let [w, _, h] = a.size;
             let k = 22.0 / w.max(h);
-            let swatch: HtmlElement = create("i", "", "").dyn_into_html();
+            let swatch = html(create("i", "", ""));
             let style = swatch.style();
             let _ = style.set_property("width", &format!("{:.0}px", (w * k).max(3.0)));
             let _ = style.set_property("height", &format!("{:.0}px", (h * k).max(3.0)));
@@ -51,17 +51,6 @@ fn build(root: &Element) {
             let _ = grid.append_child(&item);
         }
         let _ = root.append_child(&grid);
-    }
-}
-
-trait IntoHtml {
-    fn dyn_into_html(self) -> HtmlElement;
-}
-
-impl IntoHtml for Element {
-    fn dyn_into_html(self) -> HtmlElement {
-        use wasm_bindgen::JsCast;
-        self.dyn_into().unwrap()
     }
 }
 
@@ -104,7 +93,7 @@ pub fn install(viewer: &WebViewer) -> Vec<Listener> {
     }
     {
         // A click anywhere else closes it.
-        let window = web_sys::window().unwrap();
+        let window = window();
         out.push(Listener::new(
             window.as_ref(),
             "pointerdown",

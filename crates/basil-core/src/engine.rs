@@ -278,7 +278,7 @@ impl<M: CameraModel> Engine<M> {
             time: Timestamp::default(),
             input: InputMapper::default(),
             dirty: true,
-            hidden: Default::default(),
+            hidden: std::collections::BTreeSet::new(),
         }
     }
 
@@ -536,7 +536,9 @@ impl<M: CameraModel> Engine<M> {
                     ));
                 }
                 let mut next = self.scene.entities().to_vec();
-                let e = next.iter_mut().find(|e| e.id == *to).unwrap();
+                let Some(e) = next.iter_mut().find(|e| e.id == *to) else {
+                    return Err(EngineError::UnknownEntity { id: *to });
+                };
                 let link = Predecessor { id: *from, lag };
                 match e.predecessors.iter_mut().find(|p| p.id == *from) {
                     Some(p) if *p == link => return Ok(vec![]),
@@ -637,7 +639,7 @@ impl<M: CameraModel> Engine<M> {
                 }
                 Ok(self.set_hidden(next))
             }
-            Command::ShowAll => Ok(self.set_hidden(Default::default())),
+            Command::ShowAll => Ok(self.set_hidden(std::collections::BTreeSet::new())),
             Command::SetGroup { ids, group } => {
                 if let Some(id) = ids.iter().find(|id| self.scene.get(**id).is_none()) {
                     return Err(EngineError::UnknownEntity { id: *id });
@@ -727,13 +729,13 @@ impl<M: CameraModel> Engine<M> {
         noop: bool,
         edit: impl Fn(Pose) -> Pose,
     ) -> Result<Vec<Event>, EngineError> {
-        if let Some(id) = ids.iter().find(|id| self.scene.get(**id).is_none()) {
-            return Err(EngineError::UnknownEntity { id: *id });
-        }
-        let next: Vec<(EntityId, Pose)> = ids
+        let next = ids
             .iter()
-            .map(|id| (*id, edit(self.scene.get(*id).unwrap().pose())))
-            .collect();
+            .map(|id| match self.scene.get(*id) {
+                Some(e) => Ok((*id, edit(e.pose()))),
+                None => Err(EngineError::UnknownEntity { id: *id }),
+            })
+            .collect::<Result<Vec<(EntityId, Pose)>, _>>()?;
         if next.iter().any(|(_, p)| !p.is_valid()) {
             return Err(invalid("the edit would produce a non-finite pose"));
         }
@@ -741,7 +743,9 @@ impl<M: CameraModel> Engine<M> {
             return Ok(vec![]);
         }
         for (id, pose) in &next {
-            self.scene.get_mut(*id).unwrap().set_pose(*pose);
+            if let Some(e) = self.scene.get_mut(*id) {
+                e.set_pose(*pose);
+            }
         }
         Ok(self.edited(ids.to_vec()))
     }

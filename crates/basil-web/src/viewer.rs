@@ -154,7 +154,8 @@ impl WebViewer {
 
         if options.input {
             let weak = self.weak();
-            let listeners = input::attach(&i.canvas, move |e| Self::with(&weak, |v| v.on_input(e)));
+            let listeners =
+                input::attach(&i.canvas, move |e| Self::with(&weak, |v| v.on_input(&e)));
             i.dom.borrow_mut().extend(listeners);
             let weak = self.weak();
             i.dom.borrow_mut().push(Listener::new(
@@ -178,7 +179,7 @@ impl WebViewer {
         i.dom
             .borrow_mut()
             .push(Listener::new(win.as_ref(), "resize", None, move |_| {
-                Self::with(&weak, |v| v.sync_size())
+                Self::with(&weak, |v| v.sync_size());
             }));
         Ok(())
     }
@@ -298,8 +299,8 @@ impl WebViewer {
         self.update(|s| s.navigate(event))
     }
 
-    fn on_input(&self, event: InputEvent) {
-        let r = self.update(|s| s.input(&event));
+    fn on_input(&self, event: &InputEvent) {
+        let r = self.update(|s| s.input(event));
         self.report("input", r);
     }
 
@@ -554,7 +555,7 @@ impl WebViewer {
         if i.disposed.get() {
             return;
         }
-        let dpr = window().map(|w| w.device_pixel_ratio()).unwrap_or(1.0);
+        let dpr = window().map_or(1.0, |w| w.device_pixel_ratio());
         let (css_w, css_h) = css_size(&i.canvas);
         let (w, h) = physical(css_w, css_h, dpr);
         // Assigning canvas.width clears it, even to the same value, so only assign on change.

@@ -27,6 +27,10 @@ fn main() {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+#[expect(
+    clippy::print_stderr,
+    reason = "tells a native user that the viewer runs in a browser"
+)]
 fn main() {
     eprintln!("basil-viewer runs in the browser: use `cargo xtask dev`.");
 }

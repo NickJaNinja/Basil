@@ -1,5 +1,10 @@
 //! Engine, 4D, and input conformance checks.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "conformance checks run inside tests: a panic is a failed check, like assert!"
+)]
+
 use crate::camera::{any_button, setup_engine};
 use crate::strategies::{check, setup, vec3};
 use crate::{close, close_f, fail, tol};
@@ -274,9 +279,9 @@ fn untouched(before: &Scene, after: &Scene, ids: &[EntityId]) -> R {
     Ok(())
 }
 
-fn rejected<M: CameraModel>(e: &mut Engine<M>, c: Command) -> R {
+fn rejected<M: CameraModel>(e: &mut Engine<M>, c: &Command) -> R {
     let before = e.scene().clone();
-    prop_assert!(e.dispatch(&c).is_err(), "accepted invalid edit {c:?}");
+    prop_assert!(e.dispatch(c).is_err(), "accepted invalid edit {c:?}");
     prop_assert!(*e.scene() == before, "rejected edit changed the scene");
     Ok(())
 }
@@ -307,14 +312,14 @@ pub fn ent_001<M: CameraModel + Clone>(m: &M) {
             prop_assert_eq!(events, expected);
             rejected(
                 &mut e,
-                Command::MoveEntities {
+                &Command::MoveEntities {
                     ids: vec![EntityId(9999)],
                     delta,
                 },
             )?;
             rejected(
                 &mut e,
-                Command::MoveEntities {
+                &Command::MoveEntities {
                     ids,
                     delta: DVec3::new(f64::NAN, 0.0, 0.0),
                 },
@@ -387,7 +392,7 @@ pub fn ent_002<M: CameraModel + Clone>(m: &M) {
             }
             rejected(
                 &mut e,
-                Command::RotateEntities {
+                &Command::RotateEntities {
                     ids,
                     axis: DVec3::ZERO,
                     angle,
@@ -425,7 +430,7 @@ pub fn ent_003<M: CameraModel + Clone>(m: &M) {
             for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
                 rejected(
                     &mut e,
-                    Command::ScaleEntities {
+                    &Command::ScaleEntities {
                         ids: ids.clone(),
                         factors: DVec3::new(1.0, bad, 1.0),
                     },
@@ -479,7 +484,7 @@ pub fn ent_004<M: CameraModel + Clone>(m: &M) {
                 },
             ];
             for p in bad {
-                rejected(&mut e, Command::SetPose { id, pose: p })?;
+                rejected(&mut e, &Command::SetPose { id, pose: p })?;
             }
             let err = e
                 .dispatch(&Command::SetPose {

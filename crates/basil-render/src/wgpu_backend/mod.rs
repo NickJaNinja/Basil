@@ -397,7 +397,7 @@ impl WgpuRenderer {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
-            .create_view(&Default::default());
+            .create_view(&wgpu::TextureViewDescriptor::default());
         let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadow compare"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -521,7 +521,7 @@ impl WgpuRenderer {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(p.vs),
-                    compilation_options: Default::default(),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers: match p.inputs {
                         Inputs::None => &[],
                         Inputs::Boxes => &box_buffers,
@@ -540,7 +540,7 @@ impl WgpuRenderer {
                     format: DEPTH_FORMAT,
                     depth_write_enabled: Some(p.depth_write),
                     depth_compare: Some(p.depth_compare),
-                    stencil: Default::default(),
+                    stencil: wgpu::StencilState::default(),
                     // Slope-scaled bias against shadow acne (shadow pass only).
                     bias: if depth_only {
                         wgpu::DepthBiasState {
@@ -549,7 +549,7 @@ impl WgpuRenderer {
                             clamp: 0.0,
                         }
                     } else {
-                        Default::default()
+                        wgpu::DepthBiasState::default()
                     },
                 }),
                 multisample: wgpu::MultisampleState {
@@ -560,7 +560,7 @@ impl WgpuRenderer {
                 fragment: p.fs.map(|fs| wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(fs),
-                    compilation_options: Default::default(),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &targets,
                 }),
                 multiview_mask: None,
@@ -790,7 +790,7 @@ impl WgpuRenderer {
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                     view_formats: &[],
                 })
-                .create_view(&Default::default())
+                .create_view(&wgpu::TextureViewDescriptor::default())
         };
         let msaa = (sample_count > 1).then(|| make("msaa color", format));
         (msaa, make("depth", DEPTH_FORMAT))
@@ -1021,7 +1021,7 @@ impl WgpuRenderer {
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
             let p = &self.pipelines;
-            let solid = |pass: &mut wgpu::RenderPass,
+            let solid = |pass: &mut wgpu::RenderPass<'_>,
                          pipeline: &wgpu::RenderPipeline,
                          range: std::ops::Range<u32>| {
                 if range.is_empty() {
@@ -1033,7 +1033,7 @@ impl WgpuRenderer {
                 pass.set_index_buffer(self.cube_ib.slice(..), wgpu::IndexFormat::Uint16);
                 pass.draw_indexed(0..self.cube_index_count, 0, range);
             };
-            let strokes = |pass: &mut wgpu::RenderPass,
+            let strokes = |pass: &mut wgpu::RenderPass<'_>,
                            pipeline: &wgpu::RenderPipeline,
                            range: std::ops::Range<u32>| {
                 if range.is_empty() {
@@ -1043,7 +1043,7 @@ impl WgpuRenderer {
                 pass.set_vertex_buffer(0, self.line_buf.slice(..line_bytes));
                 pass.draw(0..6, range);
             };
-            let grid = |pass: &mut wgpu::RenderPass| {
+            let grid = |pass: &mut wgpu::RenderPass<'_>| {
                 if frame.grid.is_some() {
                     pass.set_pipeline(&p.grid);
                     pass.draw(0..6, 0..1);
@@ -1128,7 +1128,9 @@ impl WgpuRenderer {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture,
@@ -1207,7 +1209,7 @@ impl Renderer for WgpuRenderer {
     fn render(&mut self, frame: &FrameData) -> Result<(), RenderError> {
         match &self.target {
             Target::Offscreen { texture } => {
-                let view = texture.create_view(&Default::default());
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
                 self.draw(frame, &view);
                 Ok(())
             }
@@ -1233,7 +1235,9 @@ impl Renderer for WgpuRenderer {
                         ));
                     }
                 };
-                let view = surface_texture.texture.create_view(&Default::default());
+                let view = surface_texture
+                    .texture
+                    .create_view(&wgpu::TextureViewDescriptor::default());
                 self.draw(frame, &view);
                 self.queue.present(surface_texture);
                 Ok(())

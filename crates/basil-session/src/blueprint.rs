@@ -153,7 +153,13 @@ pub fn sheet(engine: &Engine, group: GroupId, selected: Option<EntityId>) -> Opt
         return None;
     }
     members.sort_by_key(|e| order.iter().position(|id| *id == e.id));
-    let tag = |id: EntityId| members.iter().position(|e| e.id == id).unwrap() + 1;
+    let tag = |id: EntityId| {
+        members
+            .iter()
+            .position(|e| e.id == id)
+            .expect("only members are tagged")
+            + 1
+    };
     let t = engine.time();
 
     // Extent and scale: plan above front elevation, side elevation to the right of it.

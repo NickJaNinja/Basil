@@ -95,7 +95,8 @@ PROPTEST_CASES=5000 cargo test -p basil-conformance` to explore new cases.
 Prerequisites: Rust (stable, pinned by `rust-toolchain.toml`) and Google Chrome (for browser tests).
 
 ```sh
-cargo xtask setup   # installs wasm-bindgen-cli (matching Cargo.lock) and trunk; fetches a matching chromedriver
+cargo xtask setup   # installs wasm-bindgen-cli (matching Cargo.lock) and trunk; fetches a matching
+                    # chromedriver; installs the git pre-commit hook
 cargo xtask dev     # http://localhost:5173 with live reload
 ```
 
@@ -300,11 +301,37 @@ All automation is `cargo xtask <command>` (`xtask/src/main.rs`).
 | `cargo xtask test` | Every tier below |
 | `cargo xtask test --native` | 1. Native: core unit tests, conformance suite, fixtures, render invariants (headless GPU), docs/types drift checks. Same as `cargo test --workspace --exclude basil-desktop` (the gpui app's tests run in CI's macOS job, or with `cargo test -p basil-desktop`) |
 | `cargo xtask test --browser` | 2. wasm-bindgen tests in headless Chrome: fixture replay through the WASM JS API, the canvas viewer. 3. WebDriver tests (thirtyfour) driving the demo app with real mouse, wheel and keyboard input |
-| `cargo xtask ci` | fmt check, clippy (native and wasm32), then every test tier |
+| `cargo xtask lint` | `docs-check`, fmt check and clippy (native and wasm32) with every warning denied: what CI and the pre-commit hook run (see [Checks](#checks)) |
+| `cargo xtask docs-check` | Links in `AGENTS.md`, this README and `docs/` resolve, invariant IDs exist, every ADR is indexed and has a status, every plan has a status |
+| `cargo xtask ci` | `lint`, then every test tier |
 | `cargo xtask bless` | Re-record fixture expectations; regenerate `docs/invariants.md` and `types.d.ts` |
 | `cargo xtask build` | Release demo build (`apps/viewer/dist`) and the npm package |
 | `cargo xtask package` | Generate the typed npm package into `target/npm/basil` |
 | `cargo xtask desktop` | Run the native desktop app (gpui, macOS). `BASIL_BENCH=300 cargo xtask desktop` orbits for 300 frames and prints frame costs |
+
+## Checks
+
+`cargo xtask lint` is the gate. CI runs it, the git pre-commit hook runs it on commits that touch
+Rust or Cargo files (and runs `docs-check` alone on commits that touch only Markdown), and a
+change isn't done until it passes. [AGENTS.md](AGENTS.md) is the short version for agents.
+
+- **One lint policy**, `[workspace.lints]` in `Cargo.toml`, with the reason for each choice next
+  to it. Clippy's pedantic group is on. Outside tests there is no `unwrap`, `panic!`, `todo!`,
+  `dbg!` or stray `print!`: use `?`, a default, or `expect("why this can't fail")`.
+- **Exceptions are explicit**: `#[expect(clippy::<lint>, reason = "...")]` on the smallest item.
+  Unlike `#[allow]`, an `#[expect]` fails once it no longer applies, so it can't outlive its
+  reason.
+- **Every warning fails**, rustc's, clippy's and cargo's own (`CARGO_BUILD_WARNINGS=deny`), and one
+  run reports them all.
+- **The hook** is `.githooks/pre-commit`, installed by `cargo xtask setup` (or `cargo xtask hooks`
+  alone).
+- **The docs are checked too**: `docs-check` fails on a broken link, an invariant ID that
+  doesn't exist, or an architecture decision record missing from its index.
+- **Coding agents** get the same gate before they hand work back. For Claude Code,
+  `.claude/settings.json` formats after every edit and, when Claude finishes with uncommitted
+  changes, runs the check they need and sends any findings back to fix
+  (`cargo xtask agent-hook`). Turn hooks off for yourself with `"disableAllHooks": true` in
+  `.claude/settings.local.json`.
 
 ## Layout
 
@@ -321,9 +348,18 @@ crates/basil-web             WebViewer: a Session on a canvas + DOM input + resi
 crates/basil-wasm            generated JS bindings (BasilEngine, Viewer) + types.d.ts + in-browser tests
 apps/viewer                  browser demo in Rust (Trunk): entity panel, view controls, timeline + WebDriver tests
 apps/desktop                 native demo (gpui, macOS; spike): the same Session with the viewport embedded
-xtask                        cargo xtask: setup, dev, desktop, build, package, test, ci, bless
+xtask                        cargo xtask: setup, hooks, lint, docs-check, precommit, agent-hook, dev, desktop,
+                             build, package, test, ci, bless
+.githooks/pre-commit         runs `cargo xtask precommit` (installed by `cargo xtask setup`)
+.claude/settings.json        Claude Code hooks: format on edit, check before finishing (`cargo xtask agent-hook`)
+AGENTS.md                    the map for coding agents (CLAUDE.md imports it)
 conformance/fixtures         language-neutral replay fixtures
 docs/invariants.md           generated contract
+docs/vision.md               who Basil is for and where it is going
+docs/decisions/              architecture decision records
+docs/plans/                  plans in progress (active/) and finished (done/)
+docs/glossary.md             the domain's words
+docs/tech-debt.md            known debt, worst first
 ```
 
 ## Using Basil

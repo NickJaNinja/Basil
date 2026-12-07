@@ -104,9 +104,10 @@ fn typescript_declarations_are_complete() {
         } else if let Some(r) = rest.strip_prefix('"') {
             rest = r.split_once('"').map_or("", |(_, after)| after);
         } else {
-            let c = rest.chars().next().unwrap();
+            let mut chars = rest.chars();
+            let c = chars.next().unwrap();
             code.push(c);
-            rest = &rest[c.len_utf8()..];
+            rest = chars.as_str();
         }
     }
     let words: Vec<&str> = code

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Basil's pre-commit hook. `cargo xtask setup` (or `cargo xtask hooks`) installs it by setting
+# core.hooksPath to .githooks. The check itself is Rust: see `precommit` in xtask/src/main.rs.
+exec cargo xtask precommit

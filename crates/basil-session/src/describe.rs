@@ -84,6 +84,10 @@ pub fn money_short(amount: f64, currency: &str) -> String {
         a if a >= 1e3 => (amount / 1e3, "k"),
         _ => (amount, ""),
     };
+    #[expect(
+        clippy::bool_to_int_with_if,
+        reason = "a choice of 0 or 1 decimal places reads better than usize::from(bool)"
+    )]
     let digits = if suffix.is_empty() || value.abs() >= 100.0 {
         0
     } else {
@@ -277,7 +281,9 @@ pub fn outline(engine: &Engine) -> Vec<OutlineRow> {
     while let Some(item) = work.pop() {
         match item {
             Item::Group(id, depth) => {
-                let g = scene.group(id).unwrap();
+                let g = scene
+                    .group(id)
+                    .expect("child_groups lists only groups in the scene");
                 let m = members(id);
                 let currency = m
                     .iter()

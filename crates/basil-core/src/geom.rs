@@ -58,6 +58,7 @@ impl Aabb {
         ]
     }
 
+    #[must_use]
     pub fn union(&self, other: &Aabb) -> Aabb {
         Aabb {
             min: self.min.min(other.min),
@@ -65,6 +66,7 @@ impl Aabb {
         }
     }
 
+    #[must_use]
     pub fn translated(&self, offset: Vec3) -> Aabb {
         Aabb {
             min: self.min + offset,

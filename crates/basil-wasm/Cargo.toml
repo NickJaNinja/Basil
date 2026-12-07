@@ -4,17 +4,20 @@ description = "JavaScript bindings for Basil. The npm package is generated from 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+# The library is wasm32-only (`#![cfg(target_arch = "wasm32")]`), and so are its dependencies.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 basil-core.workspace = true
 serde.workspace = true
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
 basil-web.workspace = true
 basil-render.workspace = true
 basil-session.workspace = true
@@ -26,6 +29,7 @@ js-sys.workspace = true
 web-sys = { workspace = true, features = ["HtmlCanvasElement", "console"] }
 
 [dev-dependencies]
+basil-core.workspace = true
 ts-rs.workspace = true
 basil-render.workspace = true
 basil-session.workspace = true

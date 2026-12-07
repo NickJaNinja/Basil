@@ -1,5 +1,7 @@
 //! DIM invariants: dimension strings shown on hover (registered in `basil-conformance`).
 
+#![expect(clippy::unwrap_used, reason = "test helpers: a panic is a failed test")]
+
 use basil_core::manipulator::{Axis, Handle};
 use basil_core::{
     CameraCommand, Command, Entity, EntityId, InputEvent, Modifiers, PointerButton, Tool,

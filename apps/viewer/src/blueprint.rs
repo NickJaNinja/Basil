@@ -2,7 +2,7 @@
 //! (from `basil-session`). Hovering a component highlights it in 3D; clicking selects it. The
 //! pane follows group selection and stays open until closed.
 
-use crate::ui::*;
+use crate::ui::{data_u32, el, on_click, set_text, target_closest};
 use basil_core::{EntityId, GroupId};
 use basil_web::{Listener, WebViewer};
 use std::cell::Cell;

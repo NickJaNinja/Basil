@@ -12,6 +12,12 @@
 //! zero-copy alternative (sharing an IOSurface-backed texture with gpui's Metal renderer) needs
 //! a gpui patch or fork, since gpui's `surface` primitive only accepts video-format buffers.
 
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "the desktop spike logs and reports benchmarks to the terminal it runs in"
+)]
+
 use crate::keys;
 use basil_core::{CameraCommand, Command, InputEvent, Modifiers, PointerButton, Timestamp, Tool};
 use basil_render::{PixelLayout, Renderer, ViewMode, WgpuRenderer};
@@ -83,7 +89,7 @@ fn report<T>(what: &str, r: Result<T, impl std::fmt::Display>) {
     }
 }
 
-fn modifiers(m: &gpui::Modifiers) -> Modifiers {
+fn modifiers(m: gpui::Modifiers) -> Modifiers {
     Modifiers {
         shift: m.shift,
         ctrl: m.control,
@@ -102,7 +108,7 @@ fn button(b: MouseButton) -> Option<PointerButton> {
 }
 
 impl Workspace {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let mut session = Session::new();
         session.set_schedule_range(Some((Timestamp(PROJECT_START), Timestamp(PROJECT_END))));
         // Late in the schedule (crane still up), three-quarter view; framed once laid out.
@@ -189,18 +195,18 @@ impl Workspace {
     // ------------------------------------------------------------------ input
 
     /// Feed input to the session and redraw.
-    fn input(&mut self, event: &InputEvent, cx: &mut Context<Self>) {
+    fn input(&mut self, event: &InputEvent, cx: &mut Context<'_, Self>) {
         report("input", self.session.input(event));
         self.settle(cx);
     }
 
-    fn perform(&mut self, action: Action, cx: &mut Context<Self>) {
-        report("action", self.session.perform(&action));
+    fn perform(&mut self, action: &Action, cx: &mut Context<'_, Self>) {
+        report("action", self.session.perform(action));
         self.settle(cx);
     }
 
     /// The UI renders straight from session state, so the outbox only says whether to redraw.
-    fn settle(&mut self, cx: &mut Context<Self>) {
+    fn settle(&mut self, cx: &mut Context<'_, Self>) {
         let outbox = self.session.take_outbox();
         if !outbox.is_empty() || self.session.needs_redraw() || self.session.wants_ticks() {
             cx.notify();
@@ -212,7 +218,7 @@ impl Workspace {
         (f64::from(p.x - origin.x), f64::from(p.y - origin.y))
     }
 
-    fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.focus.focus(window);
         let Some(button) = button(e.button) else {
             return;
@@ -223,13 +229,13 @@ impl Workspace {
                 x,
                 y,
                 button,
-                modifiers: modifiers(&e.modifiers),
+                modifiers: modifiers(e.modifiers),
             },
             cx,
         );
     }
 
-    fn mouse_up(&mut self, e: &MouseUpEvent, cx: &mut Context<Self>) {
+    fn mouse_up(&mut self, e: &MouseUpEvent, cx: &mut Context<'_, Self>) {
         let Some(button) = button(e.button) else {
             return;
         };
@@ -240,7 +246,7 @@ impl Workspace {
         }
     }
 
-    fn mouse_move(&mut self, e: &MouseMoveEvent, inside: bool, cx: &mut Context<Self>) {
+    fn mouse_move(&mut self, e: &MouseMoveEvent, inside: bool, cx: &mut Context<'_, Self>) {
         if !inside && e.pressed_button.is_none() {
             // Outside the viewport and not dragging: only report leaving.
             if std::mem::replace(&mut self.pointer_inside, false) {
@@ -255,13 +261,13 @@ impl Workspace {
             &InputEvent::PointerMove {
                 x,
                 y,
-                modifiers: modifiers(&e.modifiers),
+                modifiers: modifiers(e.modifiers),
             },
             cx,
         );
     }
 
-    fn scroll(&mut self, e: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn scroll(&mut self, e: &ScrollWheelEvent, cx: &mut Context<'_, Self>) {
         // gpui: positive y scrolls content down (toward the top). DOM wheel deltaY is the
         // opposite sign, which is what the camera bindings expect (positive = zoom out).
         let delta = match e.delta {
@@ -283,20 +289,20 @@ impl Workspace {
         );
     }
 
-    fn key_down(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(code) = keys::dom_code(&e.keystroke.key) else {
             return;
         };
-        let m = modifiers(&e.keystroke.modifiers);
+        let m = modifiers(e.keystroke.modifiers);
         // App actions first (Space, V, G, ⌘Z, ...); everything else is camera navigation.
         if let Some(action) = self.session.key_action(&code, m, e.is_held) {
-            self.perform(action, cx);
+            self.perform(&action, cx);
         } else if !e.is_held {
             self.input(&InputEvent::KeyDown { code, modifiers: m }, cx);
         }
     }
 
-    fn key_up(&mut self, e: &KeyUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_up(&mut self, e: &KeyUpEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(code) = keys::dom_code(&e.keystroke.key) {
             self.input(&InputEvent::KeyUp { code }, cx);
         }
@@ -307,7 +313,7 @@ impl Workspace {
         &mut self,
         e: &ModifiersChangedEvent,
         _: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut Context<'_, Self>,
     ) {
         if e.modifiers.shift == self.shift {
             return;
@@ -317,7 +323,7 @@ impl Workspace {
         let event = if self.shift {
             InputEvent::KeyDown {
                 code,
-                modifiers: modifiers(&e.modifiers),
+                modifiers: modifiers(e.modifiers),
             }
         } else {
             InputEvent::KeyUp { code }
@@ -333,7 +339,7 @@ impl Workspace {
         &mut self,
         bounds: Bounds<Pixels>,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut Context<'_, Self>,
     ) -> Option<Arc<RenderImage>> {
         let scale = window.scale_factor();
         if self.viewport != Some((bounds, scale)) {
@@ -424,7 +430,7 @@ impl Workspace {
         }
     }
 
-    fn painted(&mut self, upload: Duration, cx: &mut Context<Self>) {
+    fn painted(&mut self, upload: Duration, cx: &mut Context<'_, Self>) {
         self.stats.upload = upload;
         let Some(b) = &mut self.bench else {
             return;
@@ -451,7 +457,7 @@ impl Workspace {
 
     // ------------------------------------------------------------------ chrome
 
-    fn top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn top_bar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let mode = self.session.view_mode();
         let has_selection = self.session.selection().is_some();
         let tool = self.session.tool();
@@ -478,7 +484,9 @@ impl Workspace {
                 chip(format!("View: {}", mode.label()).into(), true)
                     .id("view-mode")
                     .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| this.perform(Action::NextViewMode, cx))),
+                    .on_click(
+                        cx.listener(|this, _, _, cx| this.perform(&Action::NextViewMode, cx)),
+                    ),
             );
         if mode == ViewMode::Wireframe {
             bar = bar.child(
@@ -486,7 +494,7 @@ impl Workspace {
                     .id("systems")
                     .cursor_pointer()
                     .on_click(
-                        cx.listener(|this, _, _, cx| this.perform(Action::ToggleSystemColors, cx)),
+                        cx.listener(|this, _, _, cx| this.perform(&Action::ToggleSystemColors, cx)),
                     ),
             );
         }
@@ -494,11 +502,11 @@ impl Workspace {
             let on = has_selection && t == tool;
             let mut c = chip(t.label().into(), on).id(t.label());
             if has_selection {
-                c =
-                    c.cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.perform(Action::SetTool { tool: t }, cx)
-                        }));
+                c = c
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.perform(&Action::SetTool { tool: t }, cx);
+                    }));
             } else {
                 c = c.opacity(0.4);
             }
@@ -517,7 +525,7 @@ impl Workspace {
             )))
     }
 
-    fn bottom_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn bottom_bar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let engine = self.session.engine();
         let selected = self
             .session
@@ -540,7 +548,7 @@ impl Workspace {
                     .cursor_pointer()
                     .text_color(rgb(ACCENT))
                     .child(if self.session.is_playing() { "❚❚" } else { "▶" })
-                    .on_click(cx.listener(|this, _, _, cx| this.perform(Action::TogglePlayback, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.perform(&Action::TogglePlayback, cx))),
             )
             .child(describe::date(engine.time()))
             .child(
@@ -621,7 +629,7 @@ impl Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         if self.session.wants_ticks() || self.bench.is_some() {
             window.request_animation_frame();
         }

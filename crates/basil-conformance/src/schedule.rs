@@ -1,5 +1,10 @@
 //! Install logic (SCH) and group (GRP) conformance: random scenes, random link/date/group edits.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "conformance checks run inside tests: a panic is a failed check, like assert!"
+)]
+
 use crate::fail;
 use crate::strategies::check;
 use basil_core::schedule::{depends_on, earliest_start};

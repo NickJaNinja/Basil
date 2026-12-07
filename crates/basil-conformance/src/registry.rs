@@ -453,6 +453,7 @@ pub const INVARIANTS: &[Invariant] = &[
 
 /// Render the registry as the Markdown document checked in at `docs/invariants.md`.
 pub fn render_markdown() -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     out.push_str(
         "<!-- Generated from crates/basil-conformance/src/registry.rs. Do not edit by hand. -->\n",
@@ -471,14 +472,15 @@ along with the replayed fixtures in `conformance/fixtures/`.\n\n\
     );
     out.push_str("| ID | Rule | Why | Checked by |\n|---|---|---|---|\n");
     for i in INVARIANTS {
-        out.push_str(&format!(
-            "| **{}** | {} | {} | {} `{}` |\n",
+        let _ = writeln!(
+            out,
+            "| **{}** | {} | {} | {} `{}` |",
             i.id,
             i.title,
             i.rationale,
             i.suite.label(),
             i.test
-        ));
+        );
     }
     out
 }

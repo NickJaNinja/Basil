@@ -5,7 +5,10 @@
 //! toward a choice and click, or hold Z, point and let go. Z again, Esc or a click in the middle
 //! closes it. The switcher offers the same choices as buttons, in any mode.
 
-use crate::ui::*;
+use crate::ui::{
+    append, create, data_u32, document, el, html, on_click, report, set_pressed, target_closest,
+    with,
+};
 use basil_web::session::Coloring;
 use basil_web::{Action, Listener, ViewMode, WebViewer};
 use std::cell::Cell;
@@ -102,10 +105,6 @@ fn now() -> f64 {
     js_sys::Date::now()
 }
 
-fn html(e: Element) -> HtmlElement {
-    e.dyn_into().unwrap()
-}
-
 impl Wheel {
     pub fn new(viewer: WebViewer) -> Rc<Wheel> {
         let root: HtmlElement = el("wheel");
@@ -167,7 +166,10 @@ impl Wheel {
     }
 
     fn stage(&self) -> HtmlElement {
-        self.root.parent_element().map(html).unwrap()
+        self.root
+            .parent_element()
+            .map(html)
+            .expect("the wheel is mounted inside the stage")
     }
 
     /// Open under the pointer (or in the middle of the viewport), kept fully on screen.
@@ -333,7 +335,9 @@ impl Wheel {
 pub fn sync_display(viewer: &WebViewer) {
     let mode = mode_id(viewer.view_mode());
     let coloring = viewer.session().coloring().map(|c| c.id());
-    let buttons = document().query_selector_all("#display button").unwrap();
+    let buttons = document()
+        .query_selector_all("#display button")
+        .expect("the selector is valid CSS");
     for i in 0..buttons.length() {
         let Some(b) = buttons.item(i).and_then(|b| b.dyn_into::<Element>().ok()) else {
             continue;

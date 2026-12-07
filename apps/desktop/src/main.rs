@@ -10,7 +10,13 @@
 #[cfg(target_os = "macos")]
 mod app;
 // Pure key mapping, tested on every platform.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    expect(
+        dead_code,
+        reason = "only the macOS app uses the key map; its tests run everywhere"
+    )
+)]
 mod keys;
 
 #[cfg(target_os = "macos")]
@@ -54,6 +60,10 @@ fn main() {
 }
 
 #[cfg(not(target_os = "macos"))]
+#[expect(
+    clippy::print_stderr,
+    reason = "tells a user on another OS where Basil runs"
+)]
 fn main() {
     eprintln!(
         "basil-desktop currently runs on macOS only; use the browser viewer (`cargo xtask dev`)."

@@ -127,7 +127,7 @@ pub fn attach(element: &HtmlElement, sink: impl Fn(InputEvent) + 'static) -> Vec
     {
         let sink = sink.clone();
         out.push(Listener::new(target, "pointercancel", None, move |_| {
-            sink(InputEvent::Blur)
+            sink(InputEvent::Blur);
         }));
     }
     {
@@ -143,7 +143,7 @@ pub fn attach(element: &HtmlElement, sink: impl Fn(InputEvent) + 'static) -> Vec
         ));
     }
     out.push(Listener::new(target, "contextmenu", None, |e: Event| {
-        e.prevent_default()
+        e.prevent_default();
     }));
     {
         let (sink, local, el) = (sink.clone(), local.clone(), element.clone());
@@ -197,7 +197,7 @@ pub fn attach(element: &HtmlElement, sink: impl Fn(InputEvent) + 'static) -> Vec
         ));
     }
     out.push(Listener::new(target, "blur", None, move |_| {
-        sink(InputEvent::Blur)
+        sink(InputEvent::Blur);
     }));
     out
 }

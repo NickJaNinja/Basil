@@ -6,6 +6,12 @@
 //! for inspection.
 
 #![cfg(not(target_arch = "wasm32"))]
+#![expect(
+    clippy::panic,
+    clippy::print_stderr,
+    clippy::unwrap_used,
+    reason = "test helpers: a panic is a failed test"
+)]
 
 use basil_core::sketch::FlatTri;
 use basil_core::{CameraCommand, Command, Engine, Entity, EntityId, Lifespan, Timestamp};

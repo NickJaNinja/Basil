@@ -6,6 +6,11 @@
 //! provides a chromedriver matching the local Chrome.
 
 #![cfg(not(target_arch = "wasm32"))]
+#![expect(
+    clippy::panic,
+    clippy::unwrap_used,
+    reason = "test helpers: a panic is a failed test"
+)]
 
 use basil_core::CameraObservation;
 use glam::DVec3;
@@ -69,7 +74,7 @@ fn serve(mut stream: TcpStream, root: &Path) {
     );
     let _ = stream
         .write_all(header.as_bytes())
-        .and_then(|_| stream.write_all(&body));
+        .and_then(|()| stream.write_all(&body));
 }
 
 /// Serve `dist/` on a free port for the lifetime of the test process.
@@ -404,15 +409,32 @@ async fn double_click_sets_the_pivot_without_moving_the_camera() {
         dist3(before.pivot, glam::DVec3::from(picked)) > 1e-3,
         "the selection pivot is already the picked point; the test would prove nothing"
     );
-    let click = |kind: &str| json!({ "type": kind, "button": 0 });
-    page.actions(json!([{
-        "type": "pointer", "id": "mouse", "parameters": { "pointerType": "mouse" },
-        "actions": [
-            { "type": "pointerMove", "x": cx, "y": cy, "origin": "viewport" },
-            click("pointerDown"), click("pointerUp"), click("pointerDown"), click("pointerUp")
-        ]
-    }]))
+    // Even so, a busy CI runner sometimes delivers the two clicks as single clicks, which change
+    // nothing here. Count the browser's own `dblclick` events so a double-click that never arrived
+    // is retried, while one that arrived and was handled wrong still fails below.
+    page.js(
+        "window.__dblclicks = 0; document.getElementById('viewport') \
+         .addEventListener('dblclick', () => window.__dblclicks++)",
+    )
     .await;
+    let click = |kind: &str| json!({ "type": kind, "button": 0 });
+    for attempt in 1..=3 {
+        page.actions(json!([{
+            "type": "pointer", "id": "mouse", "parameters": { "pointerType": "mouse" },
+            "actions": [
+                { "type": "pointerMove", "x": cx, "y": cy, "origin": "viewport" },
+                click("pointerDown"), click("pointerUp"), click("pointerDown"), click("pointerUp")
+            ]
+        }]))
+        .await;
+        if page.js("return window.__dblclicks").await.as_u64() > Some(0) {
+            break;
+        }
+        assert!(
+            attempt < 3,
+            "the browser delivered no double-click in 3 tries"
+        );
+    }
     let after = page.observe().await;
     assert!(dist3(after.pivot, glam::DVec3::from(picked)) < 1e-6);
     assert!(

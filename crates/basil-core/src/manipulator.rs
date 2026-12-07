@@ -49,6 +49,7 @@ pub enum Tool {
 impl Tool {
     pub const ALL: [Tool; 3] = [Tool::Move, Tool::Rotate, Tool::Scale];
 
+    #[must_use]
     pub fn next(self) -> Tool {
         let i = Self::ALL.iter().position(|t| *t == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
@@ -468,7 +469,7 @@ impl Manipulator {
     }
 
     /// Draw the gizmo with `pen`, as `focus` says: a hovered handle heavier, a held one alone.
-    pub fn sketch(&self, focus: Focus, pen: &mut Inked) {
+    pub fn sketch(&self, focus: Focus, pen: &mut Inked<'_>) {
         let obs = *pen.ink.observation();
         let vp = *pen.ink.viewport();
         let (c, l) = (self.pose.origin, self.length);
@@ -589,7 +590,7 @@ impl Manipulator {
     /// Feedback while `handle` of this gizmo (as it was when the drag started) is dragged and
     /// the element is now at `now`: a dashed ghost of where it started, a guide along the
     /// constraint, and for rotations the swept wedge with its snap stops.
-    pub fn sketch_drag(&self, handle: Handle, now: &Pose, from: (f64, f64), pen: &mut Inked) {
+    pub fn sketch_drag(&self, handle: Handle, now: &Pose, from: (f64, f64), pen: &mut Inked<'_>) {
         let obs = *pen.ink.observation();
         let vp = *pen.ink.viewport();
         let start = self.pose;
@@ -599,7 +600,7 @@ impl Manipulator {
             pen.ink.dashed(k[i], k[j], 1.0, (5.0, 4.0), rgba(INK, 0.45));
         }
         let reach = self.length * 60.0;
-        let travel = |pen: &mut Inked| {
+        let travel = |pen: &mut Inked<'_>| {
             if (now.origin - c).length() > 1e-9 {
                 pen.ink
                     .dashed(c, now.origin, 1.25, (4.0, 3.0), rgba(INK, 0.7));
@@ -819,6 +820,10 @@ impl Manipulator {
 
     /// The pose produced by dragging `handle` from screen point `from` to `to`, starting from
     /// [`Manipulator::pose`]. For Scale, `Axis(a)` means the positive face of `a`. `snap` rounds to [`MOVE_SNAP`] / [`ROTATE_SNAP`] / [`SIZE_SNAP`].
+    #[expect(
+        clippy::match_same_arms,
+        reason = "each no-op arm is a different unsupported tool and handle pair, kept in order"
+    )]
     pub fn drag(
         &self,
         handle: Handle,

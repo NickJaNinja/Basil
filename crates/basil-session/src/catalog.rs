@@ -84,8 +84,8 @@ const ENCLOSURE: Appearance = Appearance::new([0.52, 0.55, 0.58], 0.5, 0.6);
 const SAFETY: Appearance = Appearance::new([0.95, 0.74, 0.12], 0.45, 0.1);
 const PLAIN: Appearance = Appearance::new([0.74, 0.73, 0.70], 0.8, 0.0);
 
-/// One catalog row (a table constructor, so many arguments are fine).
-#[allow(clippy::too_many_arguments)]
+/// One catalog row.
+#[expect(clippy::too_many_arguments, reason = "one argument per catalog column")]
 const fn asset(
     id: &'static str,
     name: &'static str,
@@ -113,8 +113,8 @@ const fn asset(
     }
 }
 
-use Category::*;
-use Measure::*;
+use Category::{Architecture, General, Services, Structure, Temporary};
+use Measure::{Area, Each, Length, Volume};
 
 /// Everything the Insert tool offers, by category.
 pub const CATALOG: &[Asset] = &[

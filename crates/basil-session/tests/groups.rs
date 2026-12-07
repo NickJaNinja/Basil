@@ -1,6 +1,8 @@
 //! GRP-002 and BLU-001: a selected group's box and blueprint (registered in
 //! `basil-conformance`).
 
+#![expect(clippy::unwrap_used, reason = "test helpers: a panic is a failed test")]
+
 use basil_core::{CameraCommand, Command, EntityId, GroupId};
 use basil_session::Session;
 use glam::DVec3;

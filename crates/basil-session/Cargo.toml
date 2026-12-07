@@ -4,7 +4,11 @@ description = "Basil interactive session: selection, transform gizmo, undo/redo,
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
+
+[lints]
+workspace = true
 
 [dependencies]
 basil-core.workspace = true

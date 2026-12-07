@@ -8,7 +8,10 @@
 use crate::blueprint::Blueprint;
 use crate::panel::{Panel, tool_button};
 use crate::sequence::Sequence;
-use crate::ui::*;
+use crate::ui::{
+    Resize, create, document, el, hex, html, on_click, parse_hex, report, set_pressed, set_text,
+    splitter, window, with,
+};
 use basil_core::manipulator::{Axis, Handle};
 use basil_core::{
     CameraCommand, CameraObservation, Command, Event, Modifiers, MoveFrame, Timestamp,
@@ -79,7 +82,7 @@ fn update_legend(viewer: &WebViewer) {
         };
         for (label, color) in entries {
             let item = create("label", "", "");
-            let swatch: HtmlElement = create("i", "swatch", "").dyn_into().unwrap();
+            let swatch = html(create("i", "swatch", ""));
             let _ = swatch.style().set_property("background", &hex(color));
             let _ = item.append_child(&swatch);
             let _ = item.append_child(&document().create_text_node(&label));
@@ -443,9 +446,9 @@ pub async fn run() -> Result<(), String> {
         ));
         // ... and so does a window too short for it.
         let s = sequence.clone();
-        let window = web_sys::window().unwrap();
+        let window = window();
         listeners.push(Listener::new(window.as_ref(), "resize", None, move |_| {
-            s.collapse_if_cramped()
+            s.collapse_if_cramped();
         }));
         sequence.collapse_if_cramped();
     }
@@ -586,7 +589,7 @@ fn hotkeys(
     sequence: Rc<Sequence>,
     wheel: Rc<crate::wheel::Wheel>,
 ) -> Vec<Listener> {
-    let window = web_sys::window().unwrap();
+    let window = window();
     let release = wheel.clone();
     vec![
         Listener::typed(window.as_ref(), "keydown", None, move |e: KeyboardEvent| {
@@ -1061,7 +1064,7 @@ fn install_test_hook(viewer: &WebViewer, sequence: &Rc<Sequence>) {
         Closure::<dyn Fn() -> f64>::new(move || v.engine().hidden().len() as f64).into_js_value(),
     );
     set("ready", JsValue::TRUE);
-    let _ = js_sys::Reflect::set(&web_sys::window().unwrap(), &"__basil".into(), &hook);
+    let _ = js_sys::Reflect::set(&window(), &"__basil".into(), &hook);
 }
 
 /// Test hook: whether the display wheel is open.
