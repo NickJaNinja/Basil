@@ -29,7 +29,8 @@ wgpu = { version = "30", default-features = false }
 pollster = "1"
 log = "0.4"
 
-# wasm-bindgen is pinned exactly: the wasm-bindgen CLI must match it (see scripts/build-wasm.sh).
+# wasm-bindgen is pinned exactly: the wasm-bindgen CLI must match it (`cargo xtask setup` installs
+# the matching CLI; CI pins it in .github/workflows/ci.yml).
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 serde-wasm-bindgen = "0.6"

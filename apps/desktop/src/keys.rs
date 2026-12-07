@@ -13,29 +13,47 @@ pub fn dom_code(key: &str) -> Option<String> {
             _ => None,
         };
     }
-    let code = match key {
-        "space" => "Space",
-        "escape" => "Escape",
-        "enter" => "Enter",
-        "tab" => "Tab",
-        "backspace" => "Backspace",
-        "delete" => "Delete",
-        "left" => "ArrowLeft",
-        "right" => "ArrowRight",
-        "up" => "ArrowUp",
-        "down" => "ArrowDown",
-        "home" => "Home",
-        "end" => "End",
-        "pageup" => "PageUp",
-        "pagedown" => "PageDown",
-        _ => return None,
-    };
-    Some(code.to_string())
+    NAMED
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, code)| code.to_string())
 }
+
+/// gpui names for the non-character keys Basil uses, and their DOM codes.
+const NAMED: &[(&str, &str)] = &[
+    ("space", "Space"),
+    ("escape", "Escape"),
+    ("enter", "Enter"),
+    ("tab", "Tab"),
+    ("backspace", "Backspace"),
+    ("delete", "Delete"),
+    ("left", "ArrowLeft"),
+    ("right", "ArrowRight"),
+    ("up", "ArrowUp"),
+    ("down", "ArrowDown"),
+    ("home", "Home"),
+    ("end", "End"),
+    ("pageup", "PageUp"),
+    ("pagedown", "PageDown"),
+];
 
 #[cfg(test)]
 mod tests {
-    use super::dom_code;
+    use super::{NAMED, dom_code};
+
+    /// The gpui key name for a DOM code: the inverse of [`dom_code`].
+    fn native_key(code: &str) -> Option<String> {
+        if let Some(rest) = code
+            .strip_prefix("Key")
+            .or_else(|| code.strip_prefix("Digit"))
+        {
+            return Some(rest.to_lowercase());
+        }
+        NAMED
+            .iter()
+            .find(|(_, c)| *c == code)
+            .map(|(name, _)| name.to_string())
+    }
 
     #[test]
     fn maps_navigation_and_action_keys() {
@@ -73,21 +91,17 @@ mod tests {
             nav.turn_left,
             nav.turn_right,
             nav.frame_all,
-        ] {
-            let key = code.trim_start_matches("Key").to_lowercase();
-            assert_eq!(dom_code(&key).as_deref(), Some(code.as_str()));
-        }
-        for binding in basil_session::Keymap::default().bindings {
-            let code = binding.key.code;
-            let key = match code.as_str() {
-                "Space" => "space".to_string(),
-                "Escape" => "escape".to_string(),
-                c => c
-                    .trim_start_matches("Key")
-                    .trim_start_matches("Digit")
-                    .to_lowercase(),
-            };
-            assert_eq!(dom_code(&key).as_deref(), Some(code.as_str()));
+        ]
+        .into_iter()
+        .chain(
+            basil_session::Keymap::default()
+                .bindings
+                .into_iter()
+                .map(|b| b.key.code),
+        ) {
+            let key = native_key(&code)
+                .unwrap_or_else(|| panic!("no native key produces the bound code {code}"));
+            assert_eq!(dom_code(&key).as_deref(), Some(code.as_str()), "key {key}");
         }
     }
 }

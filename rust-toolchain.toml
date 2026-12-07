@@ -1,4 +1,7 @@
 [toolchain]
-channel = "stable"
+# Pinned so a new stable release (and its new lints) can't turn CI red on its own. Upgrade
+# deliberately: bump this and `RUST_TOOLCHAIN` in .github/workflows/ci.yml in one PR that also
+# fixes whatever the new clippy flags.
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]

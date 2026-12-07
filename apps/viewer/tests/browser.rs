@@ -113,6 +113,10 @@ async fn open() -> Page {
         "--window-size=1280,720",
         "--enable-unsafe-swiftshader",
         "--ignore-gpu-blocklist",
+        // A desktop with a mouse, which is what these tests drive. Chrome takes `hover` and
+        // `pointer` from the input devices it finds, and a headless Linux machine (CI) has none,
+        // so it would match `(hover: none)` and style the page for touch.
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
     ] {
         caps.add_arg(arg).unwrap();
     }
@@ -122,6 +126,12 @@ async fn open() -> Page {
         .expect("could not start Chrome via chromedriver");
     driver.goto(base_url()).await.unwrap();
     let page = Page { driver };
+    assert_eq!(
+        page.js("return matchMedia('(hover: hover) and (pointer: fine)').matches")
+            .await,
+        json!(true),
+        "the page does not see a mouse (did Chrome drop --blink-settings?)"
+    );
     for _ in 0..200 {
         if page
             .js("return !!(window.__basil && window.__basil.ready)")
@@ -245,8 +255,13 @@ fn angle_delta(a: f64, b: f64) -> f64 {
 }
 
 // ------------------------------------------------------------------ tests
+//
+// The tests run on a multi-thread runtime. A test that panics drops its `Page` without
+// `close()`, and thirtyfour then ends the session synchronously, blocking the thread it runs on.
+// On a single-thread runtime nothing else can drive the WebDriver connection, so the teardown
+// waits out a 120 s timeout. With spare worker threads it takes about a second.
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn boots_and_renders_a_non_blank_frame() {
     let page = open().await;
@@ -278,7 +293,7 @@ async fn boots_and_renders_a_non_blank_frame() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn left_drag_orbits_at_constant_height() {
     // CAM-001 through the real input path.
@@ -300,7 +315,7 @@ async fn left_drag_orbits_at_constant_height() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn right_drag_pans_without_rotating() {
     let page = open().await;
@@ -321,7 +336,7 @@ async fn right_drag_pans_without_rotating() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn wheel_zooms_toward_the_point_under_the_cursor() {
     let page = open().await;
@@ -364,7 +379,7 @@ async fn wheel_zooms_toward_the_point_under_the_cursor() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn double_click_sets_the_pivot_without_moving_the_camera() {
     let page = open().await;
@@ -379,7 +394,16 @@ async fn double_click_sets_the_pivot_without_moving_the_camera() {
         .await,
     )
     .unwrap();
+    // Select the element first (a click selects it and pivots on its center). ChromeDriver
+    // counts a second click as a double-click only if it is dispatched soon after the first,
+    // and on a slow software-rendered page the work of selecting can delay it past that window.
+    // With the element already selected, the double-click itself changes nothing until it lands.
+    page.focus_canvas().await;
     let before = page.observe().await;
+    assert!(
+        dist3(before.pivot, glam::DVec3::from(picked)) > 1e-3,
+        "the selection pivot is already the picked point; the test would prove nothing"
+    );
     let click = |kind: &str| json!({ "type": kind, "button": 0 });
     page.actions(json!([{
         "type": "pointer", "id": "mouse", "parameters": { "pointerType": "mouse" },
@@ -398,7 +422,7 @@ async fn double_click_sets_the_pivot_without_moving_the_camera() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn wasd_walks_at_constant_height() {
     let page = open().await;
@@ -413,11 +437,7 @@ async fn wasd_walks_at_constant_height() {
     }]))
     .await;
     let before = page.observe().await;
-    page.actions(json!([{
-        "type": "key", "id": "keyboard",
-        "actions": [{ "type": "keyDown", "value": "w" }, { "type": "pause", "duration": 300 }, { "type": "keyUp", "value": "w" }]
-    }]))
-    .await;
+    page.hold("w", 12).await;
     let after = page.observe().await;
     assert!(
         (after.eye.z - before.eye.z).abs() < 1e-9,
@@ -441,26 +461,62 @@ impl Page {
         .await;
     }
 
-    async fn hold(&self, key: &str, ms: u64) {
-        self.actions(json!([{
-            "type": "key", "id": "keyboard",
-            "actions": [{ "type": "keyDown", "value": key }, { "type": "pause", "duration": ms }, { "type": "keyUp", "value": key }]
-        }]))
-        .await;
+    /// Hold `key` for at least `frames` animation frames, then release it.
+    ///
+    /// Counted in frames, not milliseconds: held-key motion advances by each frame's time
+    /// capped at 0.1 s (so a stalled tab doesn't teleport the camera). Headless Chrome rendering
+    /// in software on a CI runner stalls for 100-300 ms at times, so a 300 ms hold can get just
+    /// one or two frames' worth of motion. A frame count gives about `frames` / 60 s of motion
+    /// or more. There is no upper bound: the key stays down through WebDriver round trips, which
+    /// can take seconds on a busy machine (see [`Page::track_turn`]).
+    async fn hold(&self, key: &str, frames: u32) {
+        let key_action = |kind: &str| {
+            json!([{
+                "type": "key", "id": "keyboard",
+                "actions": [{ "type": kind, "value": key }]
+            }])
+        };
+        self.actions(key_action("keyDown")).await;
+        self.frames(frames).await;
+        self.actions(key_action("keyUp")).await;
+    }
+
+    /// Start (or restart) summing the camera's yaw change frame by frame, read by
+    /// [`Page::turned`]. Comparing yaw before and after can't tell a 200° left turn from a 160°
+    /// right one, and a held key can turn that far; one frame turns at most 0.1 s × 90°/s.
+    async fn track_turn(&self) {
+        self.js("const yaw = () => { const f = window.__basil.observe().forward; return Math.atan2(f[1], f[0]); }; \
+                 if (!window.__turn) { \
+                   const t = window.__turn = { sample() { \
+                     const y = yaw(); t.total += Math.atan2(Math.sin(y - t.last), Math.cos(y - t.last)); t.last = y; \
+                   } }; \
+                   requestAnimationFrame(function step() { t.sample(); requestAnimationFrame(step); }); \
+                 } \
+                 window.__turn.total = 0; window.__turn.last = yaw(); return 0")
+            .await;
+    }
+
+    /// Radians turned (counterclockwise positive) since the last [`Page::track_turn`].
+    async fn turned(&self) -> f64 {
+        self.js("window.__turn.sample(); return window.__turn.total")
+            .await
+            .as_f64()
+            .unwrap()
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn q_and_e_turn_in_place() {
     // CAM-019 through the real keyboard path.
     let page = open().await;
     page.focus_canvas().await;
     let before = page.observe().await;
-    page.hold("q", 300).await;
+    page.track_turn().await;
+    page.hold("q", 12).await;
+    let d = page.turned().await;
     let left = page.observe().await;
     assert!(dist3(left.eye, before.eye) < 1e-9, "turning moved the eye");
-    let d = angle_delta(yaw(&left), yaw(&before));
     assert!(
         d > 0.2,
         "Q should turn left (counterclockwise), turned {d} rad"
@@ -469,35 +525,33 @@ async fn q_and_e_turn_in_place() {
         (left.pivot.z - before.pivot.z).abs() < 1e-9,
         "turning changed the pivot height"
     );
-    page.hold("e", 300).await;
-    let right = page.observe().await;
-    assert!(
-        angle_delta(yaw(&right), yaw(&left)) < -0.2,
-        "E should turn right"
-    );
+    page.track_turn().await;
+    page.hold("e", 12).await;
+    let d = page.turned().await;
+    assert!(d < -0.2, "E should turn right, turned {d} rad");
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn r_and_f_move_vertically_and_home_frames_all() {
     let page = open().await;
     page.focus_canvas().await;
     let framed = page.observe().await;
-    page.hold("r", 300).await;
+    page.hold("r", 12).await;
     let up = page.observe().await;
     assert!(up.eye.z > framed.eye.z + 1.0, "R should rise");
     assert!(
         (up.eye.truncate() - framed.eye.truncate()).length() < 1e-9,
         "R moved horizontally"
     );
-    page.hold("f", 600).await;
+    page.hold("f", 24).await;
     assert!(
         page.observe().await.eye.z < up.eye.z - 1.0,
         "F should descend"
     );
     // The app starts framed, and orientation is unchanged, so Home returns to the initial view.
-    page.hold("\u{E011}", 50).await;
+    page.press("\u{E011}").await;
     let again = page.observe().await;
     assert!(
         dist3(again.eye, framed.eye) < 1e-6 && dist3(again.pivot, framed.pivot) < 1e-6,
@@ -506,7 +560,7 @@ async fn r_and_f_move_vertically_and_home_frames_all() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn timeline_scrubbing_changes_what_exists() {
     // 4D: the sequence drawer is the timeline. Its ruler scrubs: Home/End jump to the ends of
@@ -562,7 +616,7 @@ async fn timeline_scrubbing_changes_what_exists() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn idle_viewer_draws_no_frames() {
     let page = open().await;
@@ -573,7 +627,7 @@ async fn idle_viewer_draws_no_frames() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn survey_scale_coordinates_render_identically() {
     // REN-003 and CAM-017 end to end: move the project to UTM coordinates.
@@ -659,7 +713,7 @@ impl Page {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn entity_panel_lists_selects_and_highlights() {
     let page = open().await;
@@ -785,7 +839,7 @@ async fn entity_panel_lists_selects_and_highlights() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn space_plays_and_pauses_the_schedule() {
     let page = open().await;
@@ -799,6 +853,13 @@ async fn space_plays_and_pauses_the_schedule() {
         "type": "key", "id": "keyboard",
         "actions": [{ "type": "keyDown", "value": " " }, { "type": "keyUp", "value": " " }]
     }]);
+
+    // Start from day 0. The viewer opens 40 schedule days (2 s of playback) before the end, and
+    // each frame plays its own duration (up to 0.1 s). Headless Chrome rendering in software
+    // plays back at 10-20 fps, slower on a busy CI runner, so the ~22 frames below could reach
+    // the end, which stops playback by design.
+    page.ruler().await.send_keys(Key::Home).await.unwrap();
+    page.frames(1).await;
 
     // Give a button keyboard focus first: Space must play, not "click" that button too.
     let grid = page.driver.find(By::Id("toggle-grid")).await.unwrap();
@@ -872,7 +933,7 @@ impl Page {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn display_switcher_and_hotkeys_select_modes() {
     let page = open().await;
@@ -908,7 +969,7 @@ async fn display_switcher_and_hotkeys_select_modes() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn wireframe_colors_faces_by_system() {
     let page = open().await;
@@ -960,7 +1021,7 @@ async fn wireframe_colors_faces_by_system() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn inspect_hover_shows_cost_and_placement_order() {
     let page = open().await;
@@ -1051,7 +1112,7 @@ async fn inspect_hover_shows_cost_and_placement_order() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn hover_dimensions_in_every_mode() {
     let page = open().await;
@@ -1084,7 +1145,7 @@ async fn hover_dimensions_in_every_mode() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn render_mode_is_a_shaded_drawing_on_paper() {
     let page = open().await;
@@ -1298,7 +1359,7 @@ impl Page {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn click_selects_in_the_viewport_and_escape_clears() {
     let page = open().await;
@@ -1319,7 +1380,7 @@ async fn click_selects_in_the_viewport_and_escape_clears() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn move_tool_drags_along_an_axis_with_undo_and_snapping() {
     let page = open().await;
@@ -1399,7 +1460,7 @@ async fn move_tool_drags_along_an_axis_with_undo_and_snapping() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn rotate_and_scale_tools() {
     let page = open().await;
@@ -1604,7 +1665,7 @@ impl Page {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn groups_nest_and_elements_move_between_them() {
     let page = open().await;
@@ -1687,7 +1748,7 @@ async fn groups_nest_and_elements_move_between_them() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn details_are_editable_and_undoable() {
     let page = open().await;
@@ -1746,7 +1807,7 @@ async fn details_are_editable_and_undoable() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn sequence_editor_links_reschedules_and_unlinks() {
     let page = open().await;
@@ -1899,7 +1960,7 @@ impl Page {
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn clicking_a_group_shows_its_box_and_blackprint() {
     let page = open().await;
@@ -1990,7 +2051,7 @@ async fn clicking_a_group_shows_its_box_and_blackprint() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn panels_resize_and_remember_their_size() {
     let page = open().await;
@@ -2043,7 +2104,7 @@ async fn panels_resize_and_remember_their_size() {
 /// Resizing the viewport never paints it blank. Setting a canvas's size clears it, and a resize
 /// is noticed after layout, just before the browser paints; so the viewer must draw right away
 /// rather than on the next animation frame, or every frame of a drag shows an empty canvas.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn resizing_never_paints_the_viewport_blank() {
     let page = open().await;
@@ -2094,7 +2155,7 @@ async fn resizing_never_paints_the_viewport_blank() {
 
 // ------------------------------------------------------------------ show / hide, timeline collapse
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn elements_and_groups_hide_and_show() {
     let page = open().await;
@@ -2184,7 +2245,7 @@ async fn elements_and_groups_hide_and_show() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn timeline_collapses_when_dragged_too_small() {
     let page = open().await;
@@ -2209,7 +2270,7 @@ async fn timeline_collapses_when_dragged_too_small() {
 
 // ------------------------------------------------------------------ snapping, nudging, insert
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn moves_snap_onto_other_elements_and_arrow_keys_nudge() {
     let page = open().await;
@@ -2295,7 +2356,7 @@ async fn moves_snap_onto_other_elements_and_arrow_keys_nudge() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn insert_places_an_element_and_delete_removes_it() {
     let page = open().await;
@@ -2400,7 +2461,7 @@ async fn insert_places_an_element_and_delete_removes_it() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn catalog_assets_and_new_systems() {
     let page = open().await;
@@ -2561,7 +2622,7 @@ async fn catalog_assets_and_new_systems() {
     page.close().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "browser e2e: run with `cargo xtask test --browser`"]
 async fn z_opens_the_display_wheel() {
     let page = open().await;

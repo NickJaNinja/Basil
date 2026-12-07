@@ -11,20 +11,32 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Must match `channel` in rust-toolchain.toml (checked in the native job). Tools and runner
+  # OS versions are pinned too; the runner image itself (and its Chrome) still updates weekly.
+  RUST_TOOLCHAIN: "1.100.1"
+  # No debug info in CI builds: about a quarter less compile time and a cache under half the
+  # size (GitHub evicts past 10 GB per repo, and an evicted cache means a cold run). Test
+  # failures still report file and line. Local builds keep debug info.
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   native:
     name: Native · contract, render invariants, lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Software Vulkan (Mesa lavapipe) for headless render tests
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - name: Toolchain pin is the same here and in rust-toolchain.toml
+        run: grep -qx "channel = \"$RUST_TOOLCHAIN\"" rust-toolchain.toml
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: >
@@ -40,16 +52,19 @@ jobs:
 
   browser:
     name: Browser · WASM in Chrome, WebDriver end-to-end
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - uses: taiki-e/install-action@v2
         with:
-          tool: wasm-bindgen-cli@0.2.130,trunk
+          tool: wasm-bindgen-cli@0.2.130,trunk@0.22.2
       # GitHub's Ubuntu image ships Chrome with a matching chromedriver in $CHROMEWEBDRIVER.
       - run: CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" cargo xtask test --browser
       - uses: actions/upload-artifact@v4
@@ -60,13 +75,16 @@ jobs:
 
   desktop:
     name: Desktop · gpui app (macOS)
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       # gpui is a macOS-only dependency of basil-desktop, so only this job compiles it.
       - run: cargo clippy -p basil-desktop --all-targets -- -D warnings
       - run: cargo test -p basil-desktop -p basil-session

@@ -14,14 +14,47 @@ use basil_render::{
     OverlayBox, PixelLayout, Renderer, ViewMode, WgpuRenderer,
 };
 use glam::DVec3;
+use std::ops::{Deref, DerefMut};
+use std::sync::{Mutex, MutexGuard};
 
 const W: u32 = 320;
 const H: u32 = 200;
 const BG: [f32; 3] = basil_render::PAPER_COLOR;
 
-fn renderer(w: u32, h: u32) -> Option<WgpuRenderer> {
+/// One test on the GPU at a time. Cargo runs tests on parallel threads, each with its own
+/// device, and the Vulkan loader in Ubuntu 26.04 (1.4.341, as on CI's runner) segfaults in
+/// `vkSetDebugUtilsObjectNameEXT` when several threads create and use devices at once (1.3.275
+/// doesn't). The tests take a few seconds in a row; the app only ever has one renderer.
+static GPU: Mutex<()> = Mutex::new(());
+
+/// A renderer that holds [`GPU`] for as long as it lives.
+struct Gpu {
+    // Fields drop in order: the device goes before the lock is released.
+    renderer: WgpuRenderer,
+    _lock: MutexGuard<'static, ()>,
+}
+
+impl Deref for Gpu {
+    type Target = WgpuRenderer;
+    fn deref(&self) -> &WgpuRenderer {
+        &self.renderer
+    }
+}
+
+impl DerefMut for Gpu {
+    fn deref_mut(&mut self) -> &mut WgpuRenderer {
+        &mut self.renderer
+    }
+}
+
+fn renderer(w: u32, h: u32) -> Option<Gpu> {
+    // A failed test poisons the lock; the GPU is still fine for the next one.
+    let lock = GPU.lock().unwrap_or_else(|e| e.into_inner());
     match pollster::block_on(WgpuRenderer::offscreen(w, h)) {
-        Ok(r) => Some(r),
+        Ok(renderer) => Some(Gpu {
+            renderer,
+            _lock: lock,
+        }),
         Err(e) if std::env::var_os("BASIL_REQUIRE_GPU").is_none() => {
             eprintln!(
                 "SKIPPED: no GPU adapter available ({e}). Set BASIL_REQUIRE_GPU=1 to fail instead."
@@ -559,7 +592,9 @@ fn ren_013_pixel_layouts_agree() {
         let b = draw_mode(&mut bgra, &e, mode, true);
         assert_eq!(a.len(), b.len());
         let swapped: Vec<u8> = b
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|p| [p[2], p[1], p[0], p[3]])
             .collect();
         let worst = a
