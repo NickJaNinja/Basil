@@ -1,0 +1,10 @@
+[package]
+name = "oxide-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+oxideav-ifc = { version = "0.0.5", default-features = false }
